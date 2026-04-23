@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>经典连连看</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: #fff;
+        }
+
+        .game-container {
+            max-width: 600px;
+            width: 100%;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 15px 25px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .timer.warning {
+            color: #ff6b6b !important;
+            animation: pulse 0.5s infinite;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #00d4ff, #0099cc);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(0, 212, 255, 0.4);
+        }
+
+        .btn-start:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 212, 255, 0.6);
+        }
+
+        .btn-hint {
+            background: linear-gradient(135deg, #ffd700, #ff9500);
+            color: #333;
+            box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
+        }
+
+        .btn-hint:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255, 215, 0, 0.6);
+        }
+
+        .btn-shuffle {
+            background: linear-gradient(135deg, #7b2cbf, #5a189a);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(123, 44, 191, 0.4);
+        }
+
+        .btn-shuffle:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(123, 44, 191, 0.6);
+        }
+
+        .game-board {
+            position: relative;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        .board-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 4px;
+            position: relative;
+        }
+
+        .tile {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            background: linear-gradient(145deg, #2d2d44, #1e1e30);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 
+                0 4px 8px rgba(0, 0, 0, 0.3),
+                inset 0 1px 1px rgba(255, 255, 255, 0.1);
+            border: 2px solid transparent;
+            user-select: none;
+        }
+
+        .tile:hover:not(.empty):not(.selected) {
+            transform: scale(1.05);
+            box-shadow: 
+                0 6px 12px rgba(0, 0, 0, 0.4),
+                inset 0 1px 1px rgba(255, 255, 255, 0.2);
+        }
+
+        .tile.selected {
+            border-color: #ffd700;
+            background: linear-gradient(145deg, #3d3d54, #2e2e40);
+            transform: scale(1.1);
+            box-shadow: 
+                0 0 20px rgba(255, 215, 0, 0.6),
+                0 8px 16px rgba(0, 0, 0, 0.4);
+            animation: selectedPulse 1s infinite;
+        }
+
+        .tile.hint {
+            animation: hintGlow 0.5s infinite alternate;
+            box-shadow: 0 0 25px rgba(0, 255, 100, 0.8);
+        }
+
+        .tile.empty {
+            visibility: hidden;
+            cursor: default;
+        }
+
+        .tile.removing {
+            animation: fadeOut 0.5s ease forwards;
+        }
+
+        .path-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            bottom: 20px;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .modal.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal-content {
+            background: linear-gradient(145deg, #2d2d44, #1e1e30);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            transform: scale(0.8);
+            transition: transform 0.3s ease;
+        }
+
+        .modal.active .modal-content {
+            transform: scale(1);
+        }
+
+        .modal-title {
+            font-size: 36px;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .modal-title.lose {
+            background: linear-gradient(135deg, #ff6b6b, #ff4757);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .modal-score {
+            font-size: 48px;
+            font-weight: bold;
+            margin-bottom: 30px;
+            color: #ffd700;
+        }
+
+        .combo-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 36px;
+            font-weight: bold;
+            color: #ffd700;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.8);
+            pointer-events: none;
+            z-index: 200;
+            opacity: 0;
+        }
+
+        .combo-display.show {
+            animation: comboPopup 1s ease forwards;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        @keyframes selectedPulse {
+            0%, 100% { box-shadow: 0 0 20px rgba(255, 215, 0, 0.6); }
+            50% { box-shadow: 0 0 30px rgba(255, 215, 0, 0.9); }
+        }
+
+        @keyframes hintGlow {
+            0% { transform: scale(1); box-shadow: 0 0 15px rgba(0, 255, 100, 0.6); }
+            100% { transform: scale(1.05); box-shadow: 0 0 30px rgba(0, 255, 100, 1); }
+        }
+
+        @keyframes fadeOut {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.2); }
+            100% { opacity: 0; transform: scale(0); }
+        }
+
+        @keyframes comboPopup {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            30% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1) translateY(-50px); }
+        }
+
+        @media (max-width: 500px) {
+            .tile {
+                font-size: 22px;
+            }
+            .controls {
+                flex-wrap: wrap;
+            }
+            .btn {
+                padding: 10px 16px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="header">
+            <div class="stat">
+                <div class="stat-label">分数</div>
+                <div class="stat-value" id="score">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">时间</div>
+                <div class="stat-value" id="timer">120</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">连击</div>
+                <div class="stat-value" id="combo">0</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-start" id="startBtn">开始游戏</button>
+            <button class="btn btn-hint" id="hintBtn" disabled>提示 (-50分)</button>
+            <button class="btn btn-shuffle" id="shuffleBtn" disabled>重置</button>
+        </div>
+
+        <div class="game-board">
+            <div class="board-grid" id="board">
+            </div>
+            <svg class="path-layer" id="pathLayer"></svg>
+            <div class="combo-display" id="comboDisplay"></div>
+        </div>
+    </div>
+
+    <div class="modal" id="modal">
+        <div class="modal-content">
+            <div class="modal-title" id="modalTitle">游戏结束</div>
+            <div class="modal-score" id="modalScore">0</div>
+            <button class="btn btn-start" id="playAgainBtn">再来一局</button>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            const CONFIG = {
+                rows: 10,
+                cols: 10,
+                emojiCount: 8,
+                timeLimit: 120,
+                baseScore: 10,
+                comboMultiplier: 5,
+                hintCost: 50
+            };
+
+            const EMOJIS = ['🍎', '🍊', '🍋', '🍇', '🍓', '🍒', '🍑', '🥝'];
+
+            const gameState = {
+                board: [],
+                selected: null,
+                score: 0,
+                combo: 0,
+                timeLeft: CONFIG.timeLimit,
+                isPlaying: false,
+                timer: null,
+                hintTiles: [],
+                shuffleCount: 3
+            };
+
+            const elements = {
+                board: document.getElementById('board'),
+                score: document.getElementById('score'),
+                timer: document.getElementById('timer'),
+                combo: document.getElementById('combo'),
+                startBtn: document.getElementById('startBtn'),
+                hintBtn: document.getElementById('hintBtn'),
+                shuffleBtn: document.getElementById('shuffleBtn'),
+                pathLayer: document.getElementById('pathLayer'),
+                modal: document.getElementById('modal'),
+                modalTitle: document.getElementById('modalTitle'),
+                modalScore: document.getElementById('modalScore'),
+                playAgainBtn: document.getElementById('playAgainBtn'),
+                comboDisplay: document.getElementById('comboDisplay')
+            };
+
+            const AudioManager = {
+                audioContext: null,
+                initialized: false,
+
+                ensureAudioContext() {
+                    if (!this.audioContext) {
+                        try {
+                            const AudioContext = window.AudioContext || window.webkitAudioContext;
+                            this.audioContext = new AudioContext();
+                            this.initialized = true;
+                        } catch (e) {
+                            console.log('Web Audio API not supported');
+                            return false;
+                        }
+                    }
+                    
+                    if (this.audioContext.state === 'suspended') {
+                        this.audioContext.resume();
+                    }
+                    return true;
+                },
+
+                init() {
+                    this.ensureAudioContext();
+                },
+
+                playTone(frequency, duration, type = 'sine', volume = 0.3) {
+                    if (!this.ensureAudioContext()) return;
+                    
+                    const now = this.audioContext.currentTime;
+                    const oscillator = this.audioContext.createOscillator();
+                    const gainNode = this.audioContext.createGain();
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+
+                    oscillator.frequency.value = frequency;
+                    oscillator.type = type;
+
+                    gainNode.gain.setValueAtTime(volume, now);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                    oscillator.start(now);
+                    oscillator.stop(now + duration);
+                },
+
+                playSelect() {
+                    this.playTone(523.25, 0.15, 'sine', 0.3);
+                },
+
+                playMatch() {
+                    this.playTone(523.25, 0.1, 'sine', 0.3);
+                    setTimeout(() => this.playTone(659.25, 0.1, 'sine', 0.3), 100);
+                    setTimeout(() => this.playTone(783.99, 0.25, 'sine', 0.3), 200);
+                },
+
+                playError() {
+                    this.playTone(220, 0.2, 'sawtooth', 0.25);
+                },
+
+                playCombo(combo) {
+                    const baseFreq = 523.25;
+                    const offset = Math.min(combo - 1, 8);
+                    for (let i = 0; i <= offset; i++) {
+                        setTimeout(() => {
+                            this.playTone(baseFreq * Math.pow(2, i / 12), 0.12, 'sine', 0.25);
+                        }, i * 80);
+                    }
+                },
+
+                playHint() {
+                    this.playTone(440, 0.15, 'triangle', 0.25);
+                    setTimeout(() => this.playTone(554.37, 0.15, 'triangle', 0.25), 150);
+                    setTimeout(() => this.playTone(659.25, 0.25, 'triangle', 0.25), 300);
+                },
+
+                playShuffle() {
+                    this.playTone(300, 0.1, 'square', 0.2);
+                    setTimeout(() => this.playTone(400, 0.1, 'square', 0.2), 80);
+                    setTimeout(() => this.playTone(500, 0.15, 'square', 0.2), 160);
+                },
+
+                playWin() {
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, i) => {
+                        setTimeout(() => this.playTone(freq, 0.4, 'sine', 0.35), i * 150);
+                    });
+                },
+
+                playLose() {
+                    this.playTone(400, 0.25, 'sawtooth', 0.25);
+                    setTimeout(() => this.playTone(350, 0.25, 'sawtooth', 0.25), 200);
+                    setTimeout(() => this.playTone(300, 0.5, 'sawtooth', 0.25), 400);
+                },
+
+                playClick() {
+                    this.playTone(880, 0.08, 'sine', 0.15);
+                }
+            };
+
+            const PathFinder = {
+                findPath(board, r1, c1, r2, c2) {
+                    if (r1 === r2 && c1 === c2) return null;
+                    if (board[r1][c1] !== board[r2][c2]) return null;
+
+                    const directPath = this.checkDirectConnection(board, r1, c1, r2, c2);
+                    if (directPath) return directPath;
+
+                    const oneTurnPath = this.checkOneTurnConnection(board, r1, c1, r2, c2);
+                    if (oneTurnPath) return oneTurnPath;
+
+                    const twoTurnPath = this.checkTwoTurnConnection(board, r1, c1, r2, c2);
+                    if (twoTurnPath) return twoTurnPath;
+
+                    return null;
+                },
+
+                isEmpty(board, r, c) {
+                    if (r < 0 || r >= CONFIG.rows || c < 0 || c >= CONFIG.cols) return true;
+                    return board[r][c] === null;
+                },
+
+                checkDirectConnection(board, r1, c1, r2, c2) {
+                    if (r1 === r2) {
+                        const minC = Math.min(c1, c2);
+                        const maxC = Math.max(c1, c2);
+                        for (let c = minC + 1; c < maxC; c++) {
+                            if (!this.isEmpty(board, r1, c)) return null;
+                        }
+                        return [[r1, c1], [r2, c2]];
+                    }
+                    if (c1 === c2) {
+                        const minR = Math.min(r1, r2);
+                        const maxR = Math.max(r1, r2);
+                        for (let r = minR + 1; r < maxR; r++) {
+                            if (!this.isEmpty(board, r, c1)) return null;
+                        }
+                        return [[r1, c1], [r2, c2]];
+                    }
+                    return null;
+                },
+
+                checkOneTurnConnection(board, r1, c1, r2, c2) {
+                    if (this.isEmpty(board, r1, c2)) {
+                        const path1 = this.checkDirectConnection(board, r1, c1, r1, c2);
+                        const path2 = this.checkDirectConnection(board, r1, c2, r2, c2);
+                        if (path1 && path2) {
+                            return [[r1, c1], [r1, c2], [r2, c2]];
+                        }
+                    }
+
+                    if (this.isEmpty(board, r2, c1)) {
+                        const path1 = this.checkDirectConnection(board, r1, c1, r2, c1);
+                        const path2 = this.checkDirectConnection(board, r2, c1, r2, c2);
+                        if (path1 && path2) {
+                            return [[r1, c1], [r2, c1], [r2, c2]];
+                        }
+                    }
+
+                    return null;
+                },
+
+                checkTwoTurnConnection(board, r1, c1, r2, c2) {
+                    for (let c = -1; c <= CONFIG.cols; c++) {
+                        if (c === c1 || c === c2) continue;
+                        
+                        if ((c < 0 || c >= CONFIG.cols) || this.isEmpty(board, r1, c)) {
+                            const path1 = this.checkDirectConnection(board, r1, c1, r1, c);
+                            if (!path1) continue;
+
+                            if ((c < 0 || c >= CONFIG.cols) || this.isEmpty(board, r2, c)) {
+                                const path2 = this.checkOneTurnConnection(board, r1, c, r2, c2);
+                                if (path2) {
+                                    return [[r1, c1], [r1, c], ...path2.slice(1)];
+                                }
+                            }
+                        }
+                    }
+
+                    for (let r = -1; r <= CONFIG.rows; r++) {
+                        if (r === r1 || r === r2) continue;
+                        
+                        if ((r < 0 || r >= CONFIG.rows) || this.isEmpty(board, r, c1)) {
+                            const path1 = this.checkDirectConnection(board, r1, c1, r, c1);
+                            if (!path1) continue;
+
+                            if ((r < 0 || r >= CONFIG.rows) || this.isEmpty(board, r, c2)) {
+                                const path2 = this.checkOneTurnConnection(board, r, c1, r2, c2);
+                                if (path2) {
+                                    return [[r1, c1], [r, c1], ...path2.slice(1)];
+                                }
+                            }
+                        }
+                    }
+
+                    return null;
+                }
+            };
+
+            const Game = {
+                init() {
+                    AudioManager.init();
+                    this.bindEvents();
+                    this.renderEmptyBoard();
+                },
+
+                bindEvents() {
+                    elements.startBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
+                        this.startGame();
+                    });
+                    elements.hintBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
+                        this.showHint();
+                    });
+                    elements.shuffleBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
+                        this.shuffleBoard();
+                    });
+                    elements.playAgainBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
+                        this.hideModal();
+                        this.startGame();
+                    });
+                },
+
+                renderEmptyBoard() {
+                    elements.board.innerHTML = '';
+                    for (let r = 0; r < CONFIG.rows; r++) {
+                        for (let c = 0; c < CONFIG.cols; c++) {
+                            const tile = document.createElement('div');
+                            tile.className = 'tile empty';
+                            tile.dataset.row = r;
+                            tile.dataset.col = c;
+                            elements.board.appendChild(tile);
+                        }
+                    }
+                },
+
+                startGame() {
+                    this.resetState();
+                    this.generateBoard();
+                    this.renderBoard();
+                    this.startTimer();
+                    gameState.isPlaying = true;
+                    this.updateButtons();
+                },
+
+                resetState() {
+                    gameState.board = [];
+                    gameState.selected = null;
+                    gameState.score = 0;
+                    gameState.combo = 0;
+                    gameState.timeLeft = CONFIG.timeLimit;
+                    gameState.hintTiles = [];
+                    gameState.shuffleCount = 3;
+                    this.clearTimer();
+                    this.updateUI();
+                },
+
+                generateBoard() {
+                    const totalTiles = CONFIG.rows * CONFIG.cols;
+                    const pairs = totalTiles / 2;
+                    const emojisPerPair = Math.floor(pairs / CONFIG.emojiCount);
+                    const remainingPairs = pairs % CONFIG.emojiCount;
+
+                    let tiles = [];
+                    for (let i = 0; i < CONFIG.emojiCount; i++) {
+                        const count = emojisPerPair + (i < remainingPairs ? 1 : 0);
+                        for (let j = 0; j < count * 2; j++) {
+                            tiles.push(EMOJIS[i]);
+                        }
+                    }
+
+                    this.shuffleArray(tiles);
+
+                    gameState.board = [];
+                    let idx = 0;
+                    for (let r = 0; r < CONFIG.rows; r++) {
+                        gameState.board[r] = [];
+                        for (let c = 0; c < CONFIG.cols; c++) {
+                            gameState.board[r][c] = tiles[idx++];
+                        }
+                    }
+
+                    while (!this.hasValidMoves()) {
+                        this.shuffleArray(tiles);
+                        idx = 0;
+                        for (let r = 0; r < CONFIG.rows; r++) {
+                            for (let c = 0; c < CONFIG.cols; c++) {
+                                gameState.board[r][c] = tiles[idx++];
+                            }
+                        }
+                    }
+                },
+
+                shuffleArray(array) {
+                    for (let i = array.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [array[i], array[j]] = [array[j], array[i]];
+                    }
+                },
+
+                renderBoard() {
+                    const tiles = elements.board.querySelectorAll('.tile');
+                    tiles.forEach((tile, idx) => {
+                        const r = Math.floor(idx / CONFIG.cols);
+                        const c = idx % CONFIG.cols;
+                        const emoji = gameState.board[r][c];
+                        
+                        tile.textContent = emoji || '';
+                        tile.className = emoji ? 'tile' : 'tile empty';
+                        tile.onclick = emoji ? () => this.handleTileClick(r, c) : null;
+                    });
+                },
+
+                handleTileClick(r, c) {
+                    if (!gameState.isPlaying) return;
+                    if (gameState.board[r][c] === null) return;
+
+                    this.clearHints();
+
+                    const clickedKey = `${r}-${c}`;
+                    
+                    if (gameState.selected === clickedKey) {
+                        this.deselectTile(r, c);
+                        return;
+                    }
+
+                    if (gameState.selected) {
+                        const [sr, sc] = gameState.selected.split('-').map(Number);
+                        const path = PathFinder.findPath(gameState.board, sr, sc, r, c);
+                        
+                        if (path) {
+                            const tile2 = this.getTileElement(r, c);
+                            tile2.classList.add('selected');
+                            
+                            setTimeout(() => {
+                                this.removeTiles(sr, sc, r, c, path);
+                            }, 150);
+                        } else {
+                            AudioManager.playError();
+                            this.deselectTile(sr, sc);
+                            this.selectTile(r, c);
+                        }
+                    } else {
+                        this.selectTile(r, c);
+                    }
+                },
+
+                selectTile(r, c) {
+                    gameState.selected = `${r}-${c}`;
+                    const tile = this.getTileElement(r, c);
+                    tile.classList.add('selected');
+                    AudioManager.playSelect();
+                },
+
+                deselectTile(r, c) {
+                    gameState.selected = null;
+                    const tile = this.getTileElement(r, c);
+                    tile.classList.remove('selected');
+                },
+
+                getTileElement(r, c) {
+                    return elements.board.children[r * CONFIG.cols + c];
+                },
+
+                removeTiles(r1, c1, r2, c2, path) {
+                    this.drawPath(path);
+
+                    const tile1 = this.getTileElement(r1, c1);
+                    const tile2 = this.getTileElement(r2, c2);
+
+                    gameState.board[r1][c1] = null;
+                    gameState.board[r2][c2] = null;
+                    gameState.selected = null;
+                    gameState.combo++;
+
+                    const comboBonus = (gameState.combo - 1) * CONFIG.comboMultiplier;
+                    const earnedScore = CONFIG.baseScore + comboBonus;
+                    gameState.score += earnedScore;
+
+                    AudioManager.playMatch();
+                    if (gameState.combo > 1) {
+                        setTimeout(() => AudioManager.playCombo(gameState.combo), 100);
+                        this.showComboPopup(gameState.combo);
+                    }
+
+                    this.updateUI();
+
+                    setTimeout(() => {
+                        tile1.classList.remove('selected');
+                        tile2.classList.remove('selected');
+                        tile1.classList.add('removing');
+                        tile2.classList.add('removing');
+                        this.clearPath();
+                    }, 200);
+
+                    setTimeout(() => {
+                        tile1.classList.add('empty');
+                        tile2.classList.add('empty');
+                        tile1.classList.remove('removing');
+                        tile2.classList.remove('removing');
+                        tile1.textContent = '';
+                        tile2.textContent = '';
+
+                        this.checkGameState();
+                    }, 700);
+                },
+
+                showComboPopup(combo) {
+                    elements.comboDisplay.textContent = `${combo}连击!`;
+                    elements.comboDisplay.classList.remove('show');
+                    void elements.comboDisplay.offsetWidth;
+                    elements.comboDisplay.classList.add('show');
+                },
+
+                drawPath(path) {
+                    if (!path || path.length < 2) return;
+
+                    const tileSize = elements.board.offsetWidth / CONFIG.cols;
+                    const gap = 4;
+                    const cellSize = tileSize + gap;
+                    const offset = tileSize / 2;
+
+                    let pathD = `M ${path[0][1] * cellSize + offset} ${path[0][0] * cellSize + offset}`;
+                    for (let i = 1; i < path.length; i++) {
+                        pathD += ` L ${path[i][1] * cellSize + offset} ${path[i][0] * cellSize + offset}`;
+                    }
+
+                    elements.pathLayer.innerHTML = `
+                        <defs>
+                            <filter id="glow">
+                                <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                                <feMerge>
+                                    <feMergeNode in="coloredBlur"/>
+                                    <feMergeNode in="SourceGraphic"/>
+                                </feMerge>
+                            </filter>
+                        </defs>
+                        <path d="${pathD}" stroke="#00d4ff" stroke-width="6" fill="none" 
+                              stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+                    `;
+                },
+
+                clearPath() {
+                    elements.pathLayer.innerHTML = '';
+                },
+
+                hasValidMoves() {
+                    const remaining = [];
+                    for (let r = 0; r < CONFIG.rows; r++) {
+                        for (let c = 0; c < CONFIG.cols; c++) {
+                            if (gameState.board[r][c] !== null) {
+                                remaining.push({ r, c, emoji: gameState.board[r][c] });
+                            }
+                        }
+                    }
+
+                    if (remaining.length === 0) return true;
+
+                    const groups = {};
+                    remaining.forEach(tile => {
+                        if (!groups[tile.emoji]) groups[tile.emoji] = [];
+                        groups[tile.emoji].push(tile);
+                    });
+
+                    for (const emoji in groups) {
+                        const tiles = groups[emoji];
+                        for (let i = 0; i < tiles.length; i++) {
+                            for (let j = i + 1; j < tiles.length; j++) {
+                                if (PathFinder.findPath(
+                                    gameState.board, 
+                                    tiles[i].r, tiles[i].c, 
+                                    tiles[j].r, tiles[j].c
+                                )) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+
+                    return false;
+                },
+
+                findHintPair() {
+                    const remaining = [];
+                    for (let r = 0; r < CONFIG.rows; r++) {
+                        for (let c = 0; c < CONFIG.cols; c++) {
+                            if (gameState.board[r][c] !== null) {
+                                remaining.push({ r, c, emoji: gameState.board[r][c] });
+                            }
+                        }
+                    }
+
+                    const groups = {};
+                    remaining.forEach(tile => {
+                        if (!groups[tile.emoji]) groups[tile.emoji] = [];
+                        groups[tile.emoji].push(tile);
+                    });
+
+                    for (const emoji in groups) {
+                        const tiles = groups[emoji];
+                        for (let i = 0; i < tiles.length; i++) {
+                            for (let j = i + 1; j < tiles.length; j++) {
+                                if (PathFinder.findPath(
+                                    gameState.board, 
+                                    tiles[i].r, tiles[i].c, 
+                                    tiles[j].r, tiles[j].c
+                                )) {
+                                    return [tiles[i], tiles[j]];
+                                }
+                            }
+                        }
+                    }
+
+                    return null;
+                },
+
+                showHint() {
+                    if (gameState.score < CONFIG.hintCost) return;
+                    if (!gameState.isPlaying) return;
+
+                    const pair = this.findHintPair();
+                    if (!pair) return;
+
+                    gameState.score -= CONFIG.hintCost;
+                    gameState.combo = 0;
+                    this.updateUI();
+
+                    AudioManager.playHint();
+
+                    this.clearHints();
+                    gameState.hintTiles = pair;
+
+                    const tile1 = this.getTileElement(pair[0].r, pair[0].c);
+                    const tile2 = this.getTileElement(pair[1].r, pair[1].c);
+                    tile1.classList.add('hint');
+                    tile2.classList.add('hint');
+
+                    setTimeout(() => this.clearHints(), 3000);
+                },
+
+                clearHints() {
+                    gameState.hintTiles.forEach(tile => {
+                        const el = this.getTileElement(tile.r, tile.c);
+                        el.classList.remove('hint');
+                    });
+                    gameState.hintTiles = [];
+                },
+
+                shuffleBoard() {
+                    if (!gameState.isPlaying || gameState.shuffleCount <= 0) return;
+
+                    const remaining = [];
+                    for (let r = 0; r < CONFIG.rows; r++) {
+                        for (let c = 0; c < CONFIG.cols; c++) {
+                            if (gameState.board[r][c] !== null) {
+                                remaining.push(gameState.board[r][c]);
+                            }
+                        }
+                    }
+
+                    if (remaining.length < 2) return;
+
+                    let attempts = 0;
+                    let foundValid = false;
+                    
+                    while (attempts < 100 && !foundValid) {
+                        this.shuffleArray(remaining);
+                        
+                        let idx = 0;
+                        for (let r = 0; r < CONFIG.rows; r++) {
+                            for (let c = 0; c < CONFIG.cols; c++) {
+                                if (gameState.board[r][c] !== null) {
+                                    gameState.board[r][c] = remaining[idx++];
+                                }
+                            }
+                        }
+
+                        foundValid = this.hasValidMoves();
+                        attempts++;
+                    }
+
+                    if (!foundValid) {
+                        this.endGame(false, '无法找到有效的排列！');
+                        return;
+                    }
+
+                    AudioManager.playShuffle();
+
+                    gameState.shuffleCount--;
+                    gameState.combo = 0;
+                    this.renderBoard();
+                    this.updateButtons();
+                    this.updateUI();
+                },
+
+                checkGameState() {
+                    const remaining = [];
+                    for (let r = 0; r < CONFIG.rows; r++) {
+                        for (let c = 0; c < CONFIG.cols; c++) {
+                            if (gameState.board[r][c] !== null) {
+                                remaining.push({ r, c });
+                            }
+                        }
+                    }
+
+                    if (remaining.length === 0) {
+                        this.endGame(true, '恭喜获胜！');
+                        return;
+                    }
+
+                    if (!this.hasValidMoves()) {
+                        if (gameState.shuffleCount > 0) {
+                            gameState.combo = 0;
+                        } else {
+                            this.endGame(false, '无可消除方块！');
+                        }
+                    }
+                },
+
+                startTimer() {
+                    this.clearTimer();
+                    gameState.timer = setInterval(() => {
+                        gameState.timeLeft--;
+                        this.updateTimerDisplay();
+                        
+                        if (gameState.timeLeft <= 0) {
+                            this.endGame(false, '时间到！');
+                        }
+                    }, 1000);
+                },
+
+                clearTimer() {
+                    if (gameState.timer) {
+                        clearInterval(gameState.timer);
+                        gameState.timer = null;
+                    }
+                },
+
+                updateTimerDisplay() {
+                    elements.timer.textContent = gameState.timeLeft;
+                    if (gameState.timeLeft <= 10) {
+                        elements.timer.classList.add('warning');
+                    } else {
+                        elements.timer.classList.remove('warning');
+                    }
+                },
+
+                updateUI() {
+                    elements.score.textContent = gameState.score;
+                    elements.combo.textContent = gameState.combo;
+                    this.updateTimerDisplay();
+                },
+
+                updateButtons() {
+                    const playing = gameState.isPlaying;
+                    elements.startBtn.disabled = playing;
+                    elements.hintBtn.disabled = !playing;
+                    elements.shuffleBtn.disabled = !playing || gameState.shuffleCount <= 0;
+                    elements.shuffleBtn.textContent = `重置 (${gameState.shuffleCount})`;
+                },
+
+                endGame(isWin, message) {
+                    gameState.isPlaying = false;
+                    this.clearTimer();
+                    this.updateButtons();
+
+                    if (isWin) {
+                        AudioManager.playWin();
+                    } else {
+                        AudioManager.playLose();
+                    }
+
+                    elements.modalTitle.textContent = message;
+                    elements.modalTitle.className = `modal-title ${isWin ? '' : 'lose'}`;
+                    elements.modalScore.textContent = gameState.score;
+                    
+                    setTimeout(() => this.showModal(), 500);
+                },
+
+                showModal() {
+                    elements.modal.classList.add('active');
+                },
+
+                hideModal() {
+                    elements.modal.classList.remove('active');
+                }
+            };
+
+            Game.init();
+        })();
+    </script>
+</body>
+</html>
