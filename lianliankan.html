@@ -396,6 +396,106 @@
                 comboDisplay: document.getElementById('comboDisplay')
             };
 
+            const AudioManager = {
+                audioContext: null,
+
+                init() {
+                    try {
+                        const AudioContext = window.AudioContext || window.webkitAudioContext;
+                        this.audioContext = new AudioContext();
+                    } catch (e) {
+                        console.log('Web Audio API not supported');
+                    }
+                },
+
+                resume() {
+                    if (this.audioContext && this.audioContext.state === 'suspended') {
+                        this.audioContext.resume();
+                    }
+                },
+
+                playTone(frequency, duration, type = 'sine', volume = 0.3) {
+                    if (!this.audioContext) return;
+                    
+                    const oscillator = this.audioContext.createOscillator();
+                    const gainNode = this.audioContext.createGain();
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+
+                    oscillator.frequency.value = frequency;
+                    oscillator.type = type;
+
+                    gainNode.gain.setValueAtTime(volume, this.audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + duration);
+
+                    oscillator.start(this.audioContext.currentTime);
+                    oscillator.stop(this.audioContext.currentTime + duration);
+                },
+
+                playSelect() {
+                    this.resume();
+                    this.playTone(523.25, 0.1, 'sine', 0.2);
+                },
+
+                playMatch() {
+                    this.resume();
+                    this.playTone(523.25, 0.1, 'sine', 0.3);
+                    setTimeout(() => this.playTone(659.25, 0.1, 'sine', 0.3), 100);
+                    setTimeout(() => this.playTone(783.99, 0.2, 'sine', 0.3), 200);
+                },
+
+                playError() {
+                    this.resume();
+                    this.playTone(200, 0.15, 'sawtooth', 0.2);
+                },
+
+                playCombo(combo) {
+                    this.resume();
+                    const baseFreq = 523.25;
+                    const offset = Math.min(combo - 1, 8);
+                    for (let i = 0; i <= offset; i++) {
+                        setTimeout(() => {
+                            this.playTone(baseFreq * Math.pow(2, i / 12), 0.1, 'sine', 0.25);
+                        }, i * 80);
+                    }
+                },
+
+                playHint() {
+                    this.resume();
+                    this.playTone(440, 0.15, 'triangle', 0.2);
+                    setTimeout(() => this.playTone(554.37, 0.15, 'triangle', 0.2), 150);
+                    setTimeout(() => this.playTone(659.25, 0.2, 'triangle', 0.2), 300);
+                },
+
+                playShuffle() {
+                    this.resume();
+                    this.playTone(300, 0.1, 'square', 0.15);
+                    setTimeout(() => this.playTone(400, 0.1, 'square', 0.15), 80);
+                    setTimeout(() => this.playTone(500, 0.1, 'square', 0.15), 160);
+                },
+
+                playWin() {
+                    this.resume();
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, i) => {
+                        setTimeout(() => this.playTone(freq, 0.3, 'sine', 0.3), i * 150);
+                    });
+                },
+
+                playLose() {
+                    this.resume();
+                    this.playTone(400, 0.2, 'sawtooth', 0.2);
+                    setTimeout(() => this.playTone(350, 0.2, 'sawtooth', 0.2), 200);
+                    setTimeout(() => this.playTone(300, 0.4, 'sawtooth', 0.2), 400);
+                },
+
+                playClick() {
+                    this.resume();
+                    this.playTone(800, 0.05, 'sine', 0.1);
+                }
+            };
+
             const PathFinder = {
                 findPath(board, r1, c1, r2, c2) {
                     if (r1 === r2 && c1 === c2) return null;
@@ -497,15 +597,26 @@
 
             const Game = {
                 init() {
+                    AudioManager.init();
                     this.bindEvents();
                     this.renderEmptyBoard();
                 },
 
                 bindEvents() {
-                    elements.startBtn.addEventListener('click', () => this.startGame());
-                    elements.hintBtn.addEventListener('click', () => this.showHint());
-                    elements.shuffleBtn.addEventListener('click', () => this.shuffleBoard());
+                    elements.startBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
+                        this.startGame();
+                    });
+                    elements.hintBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
+                        this.showHint();
+                    });
+                    elements.shuffleBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
+                        this.shuffleBoard();
+                    });
                     elements.playAgainBtn.addEventListener('click', () => {
+                        AudioManager.playClick();
                         this.hideModal();
                         this.startGame();
                     });
@@ -621,6 +732,7 @@
                         if (path) {
                             this.removeTiles(sr, sc, r, c, path);
                         } else {
+                            AudioManager.playError();
                             this.deselectTile(sr, sc);
                             this.selectTile(r, c);
                         }
@@ -633,6 +745,7 @@
                     gameState.selected = `${r}-${c}`;
                     const tile = this.getTileElement(r, c);
                     tile.classList.add('selected');
+                    AudioManager.playSelect();
                 },
 
                 deselectTile(r, c) {
@@ -660,7 +773,9 @@
                     const earnedScore = CONFIG.baseScore + comboBonus;
                     gameState.score += earnedScore;
 
+                    AudioManager.playMatch();
                     if (gameState.combo > 1) {
+                        setTimeout(() => AudioManager.playCombo(gameState.combo), 100);
                         this.showComboPopup(gameState.combo);
                     }
 
@@ -806,6 +921,8 @@
                     gameState.combo = 0;
                     this.updateUI();
 
+                    AudioManager.playHint();
+
                     this.clearHints();
                     gameState.hintTiles = pair;
 
@@ -862,6 +979,8 @@
                         this.endGame(false, '无法找到有效的排列！');
                         return;
                     }
+
+                    AudioManager.playShuffle();
 
                     gameState.shuffleCount--;
                     gameState.combo = 0;
@@ -940,6 +1059,12 @@
                     gameState.isPlaying = false;
                     this.clearTimer();
                     this.updateButtons();
+
+                    if (isWin) {
+                        AudioManager.playWin();
+                    } else {
+                        AudioManager.playLose();
+                    }
 
                     elements.modalTitle.textContent = message;
                     elements.modalTitle.className = `modal-title ${isWin ? '' : 'lose'}`;
